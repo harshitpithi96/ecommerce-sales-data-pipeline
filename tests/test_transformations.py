@@ -1,5 +1,13 @@
 import pytest
-from src.transformations import transform_orders, transform_products
+from src.transformations import (
+    transform_orders,
+    transform_products,
+    clean_customer_name,
+    clean_phone_number,
+    clean_postal_code,
+    transform_customers
+)
+
 from pyspark.sql import SparkSession
 from datetime import date
 
@@ -53,3 +61,270 @@ def test_product_data_preservation(spark):
             "price_per_product"
         ]
     )
+
+
+def test_customer_name_numeric_cleaning(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "Gary567 Hansen"),
+            ("C002", "Mitch Willin0009gham"),
+            ("C003", "5467Ben Wallace")
+        ],
+        ["customer_id", "customer_name"]
+    )
+
+    result = clean_customer_name(df)
+
+    actual = [
+    row.customer_name
+    for row in result.orderBy("customer_id").collect()
+    ]
+    
+    expected = ["Gary Hansen", "Mitch Willingham", "Ben Wallace"]
+    assert actual == expected
+
+
+def test_customer_name_special_characters(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "Pete@#$ Takahito"),
+            ("C002", "Tam&^*ara Willing___)ham"),
+            ("C003", "John Hus<>><>ton")
+        ],
+        ["customer_id", "customer_name"]
+    )
+
+    result = clean_customer_name(df)
+
+    actual = [
+    row.customer_name
+    for row in result.orderBy("customer_id").collect()
+    ]
+
+    expected = ["Pete Takahito", "Tamara Willingham", "John Huston"]
+    assert actual == expected
+
+
+def test_customer_name_whitespace(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "   Dorothy Wardle"),
+            ("C002", "Elpida Rittenbach   "),
+            ("C003", "Shahi    Hopkins")
+        ],
+        ["customer_id", "customer_name"]
+    )
+
+    result = clean_customer_name(df)
+    
+    actual = [
+    row.customer_name
+    for row in result.orderBy("customer_id").collect()
+    ]
+
+    expected = ["Dorothy Wardle", "Elpida Rittenbach", "Shahi Hopkins"]
+    assert actual == expected
+
+
+def test_customer_name_null_handling(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", None),
+            ("C002", "John Smith")
+        ],
+        ["customer_id", "customer_name"]
+    )
+
+    result = clean_customer_name(df)
+
+    row = result.where("customer_id = 'C001'").first()
+
+    assert row is not None
+    assert row.customer_name is None
+    assert result.count() == df.count()
+
+
+def test_customer_name_valid_characters(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "Peter Bühler"),
+            ("C002", "Mary O'Rourke"),
+            ("C003", "Neil Französisch"),
+            ("C004", "Jean-Pierre Smith")
+        ],
+        ["customer_id", "customer_name"]
+    )
+
+    result = clean_customer_name(df)
+
+    actual = result.orderBy("customer_id").collect()
+    expected = df.orderBy("customer_id").collect()
+
+    assert actual == expected
+
+
+def test_phone_number_normalization(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "7185624866"),
+            ("C002", "(718)562-4866"),
+            ("C003", "718.562.4866"),
+            ("C004", "718-562-4866")
+        ],
+        ["customer_id", "phone"]
+    )
+
+    result = clean_phone_number(df)
+
+    actual = [
+        row.phone
+        for row in result.orderBy("customer_id").collect()
+    ]
+
+    expected = ["+17185624866"] * 4
+
+    assert actual == expected
+
+
+def test_phone_country_prefix(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "001-718-562-4866"),
+            ("C002", "001-718-562-4866x123")
+        ],
+        ["customer_id", "phone"]
+    )
+
+    result = clean_phone_number(df)
+
+    actual = [
+        row.phone
+        for row in result.orderBy("customer_id").collect()
+    ]
+
+    expected = [
+        "+17185624866",
+        "+17185624866x123"
+    ]
+
+    assert actual == expected
+
+
+def test_invalid_phone_numbers(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "#ERROR!"),
+            ("C002", "-6181"),
+            ("C003", "563679462"),
+            ("C004", ""),
+            ("C005", "   "),
+            ("C006", "ABC7185624866")
+        ],
+        ["customer_id", "phone"]
+    )
+
+    result = clean_phone_number(df)
+
+    assert result.where("phone IS NULL").count() == 6
+    assert result.count() == df.count()
+
+
+def test_phone_null_handling(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", None),
+            ("C002", "7185624866")
+        ],
+        ["customer_id", "phone"]
+    )
+
+    result = clean_phone_number(df)
+
+    row = result.where("customer_id = 'C001'").first()
+
+    assert row is not None
+    assert row.phone is None
+
+
+def test_postal_code_padding(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "8701"),
+            ("C002", "2038"),
+            ("C003", "7501")
+        ],
+        ["customer_id", "postal_code"]
+    )
+
+    result = clean_postal_code(df)
+
+    actual = [
+        row.postal_code
+        for row in result.orderBy("customer_id").collect()
+    ]
+
+    expected = ["08701", "02038", "07501"]
+
+    assert actual == expected
+
+
+def test_postal_code_preservation(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", "05408"),
+            ("C002", "80027")
+        ],
+        ["customer_id", "postal_code"]
+    )
+
+    result = clean_postal_code(df)
+
+    actual = result.orderBy("customer_id").collect()
+    expected = df.orderBy("customer_id").collect()
+
+    assert actual == expected
+
+
+def test_postal_code_null_handling(spark):
+    df = spark.createDataFrame(
+        [
+            ("C001", None),
+            ("C002", "80027")
+        ],
+        ["customer_id", "postal_code"]
+    )
+
+    result = clean_postal_code(df)
+
+    row = result.where("customer_id = 'C001'").first()
+
+    assert row is not None
+    assert row.postal_code is None
+
+
+def test_customer_transformation(spark):
+    df = spark.createDataFrame(
+        [
+            (
+                "C001",
+                "  Gary567 Hansen ",
+                "001-718-562-4866x123",
+                "8701"
+            )
+        ],
+        [
+            "customer_id",
+            "customer_name",
+            "phone",
+            "postal_code"
+        ]
+    )
+
+    result = transform_customers(df)
+
+    row = result.first()
+
+    assert row.customer_name == "Gary Hansen"
+    assert row.phone == "+17185624866x123"
+    assert row.postal_code == "08701"
+    assert row.customer_id == "C001"

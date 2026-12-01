@@ -20,3 +20,18 @@ def transform_products(df: DataFrame) -> DataFrame:
         col("price_per_product").cast(DoubleType())
     )
 
+
+def clean_customer_name(df: DataFrame) -> DataFrame:
+    return df
+
+
+def clean_phone_number(df: DataFrame) -> DataFrame:
+    return df
+
+
+def clean_postal_code(df: DataFrame) -> DataFrame:
+    return df
+
+
+def transform_customers(df: DataFrame) -> DataFrame:
+    return df
