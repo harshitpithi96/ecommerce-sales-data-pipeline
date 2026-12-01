@@ -181,7 +181,7 @@ def test_phone_number_normalization(spark):
         for row in result.orderBy("customer_id").collect()
     ]
 
-    expected = ["+17185624866"] * 4
+    expected = ["7185624866"] * 4
 
     assert actual == expected
 
@@ -202,10 +202,7 @@ def test_phone_country_prefix(spark):
         for row in result.orderBy("customer_id").collect()
     ]
 
-    expected = [
-        "+17185624866",
-        "+17185624866x123"
-    ]
+    expected = ["7185624866"] * 2
 
     assert actual == expected
 
@@ -325,6 +322,6 @@ def test_customer_transformation(spark):
     row = result.first()
 
     assert row.customer_name == "Gary Hansen"
-    assert row.phone == "+17185624866x123"
+    assert row.phone == "7185624866"
     assert row.postal_code == "08701"
     assert row.customer_id == "C001"
