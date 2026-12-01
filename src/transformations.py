@@ -10,3 +10,7 @@ def transform_orders(df:DataFrame) -> DataFrame:
         "profit": round("profit",2)
     })
 
+
+def transform_products(df: DataFrame) -> DataFrame:
+    return df
+

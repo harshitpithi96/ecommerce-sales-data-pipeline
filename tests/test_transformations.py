@@ -1,6 +1,5 @@
 import pytest
-from pyspark.sql.functions import col, to_date, round
-from src.transformations import transform_orders
+from src.transformations import transform_orders, transform_products
 from pyspark.sql import SparkSession
 from datetime import date
 
@@ -24,3 +23,33 @@ def test_profit_rounding(spark):
     assert result.profit == 63.70
 
 
+def test_product_price_conversion(spark):
+    df = spark.createDataFrame(
+        [("P001", "81.882")],
+        ["product_id", "price_per_product"]
+    )
+
+    result = transform_products(df)
+
+    assert dict(result.dtypes)["price_per_product"] == "double"
+
+
+def test_product_data_preservation(spark):
+    df = spark.createDataFrame(
+        [
+            ("P001", "Furniture", "Chairs", "Chair A",
+             "New York", "81.882"),
+            ("P001", "Furniture", "Chairs", "Chair A",
+             "California", "95.50"),
+            ("P002", "Technology", "Accessories", "Keyboard",
+             "Texas", "72.99")
+        ],
+        [
+            "product_id",
+            "category",
+            "sub_category",
+            "product_name",
+            "state",
+            "price_per_product"
+        ]
+    )
