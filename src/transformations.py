@@ -1,5 +1,6 @@
 from pyspark.sql import DataFrame
 from pyspark.sql.functions import to_date, col, round
+from pyspark.sql.types import DoubleType
 
 def transform_orders(df:DataFrame) -> DataFrame:
     """ Convert dates and standardize profit precision """
@@ -12,5 +13,10 @@ def transform_orders(df:DataFrame) -> DataFrame:
 
 
 def transform_products(df: DataFrame) -> DataFrame:
-    return df
+    """Convert product price to double while preserving source records"""
+
+    return df.withColumn(
+        "price_per_product",
+        col("price_per_product").cast(DoubleType())
+    )
 
