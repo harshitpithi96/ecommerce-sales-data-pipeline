@@ -1,5 +1,5 @@
 from pyspark.sql import DataFrame
-from pyspark.sql.functions import to_date, col, round, regexp_replace, trim, lpad, when, lower, split
+from pyspark.sql.functions import to_date, col, round, regexp_replace, trim, lpad, when, lower, split, substring, coalesce, col
 from pyspark.sql.types import DoubleType
 
 def transform_orders(df:DataFrame) -> DataFrame:
@@ -109,4 +109,65 @@ def enrich_orders_with_products(
     orders_df: DataFrame,
     products_df: DataFrame
 ) -> DataFrame:
-    return orders_df
+    
+     # Create a unique product classification lookup.
+    product_lookup_df = products_df.select(
+        "product_id", "category", "sub_category"
+    ).distinct()
+
+
+    # Here we need to amke sure that each product id should map to distinct combinaiton of category and sub category 
+    duplicate_products_df = (
+    product_lookup_df
+    .groupBy("product_id")
+    .count()
+    .where("count > 1"))
+
+
+    if not duplicate_products_df.isEmpty():
+        raise ValueError("Conflicting product classifications found")
+
+    # on data exploration we found that we can derive category and sub catefory form product id itself using prefix 
+    prefix_lookup_df = (
+    product_lookup_df
+    .withColumn("product_prefix", substring("product_id", 1, 6))
+    .select(
+        "product_prefix",
+        col("category").alias("fallback_category"),
+        col("sub_category").alias("fallback_sub_category")
+    )
+    .distinct()
+    )
+
+    # checking any duplicates or not 
+
+    duplicate_prefix_df =(
+        prefix_lookup_df
+        .groupBy("product_prefix")
+        .count()
+        .where("count > 1"))
+
+    if not duplicate_prefix_df.isEmpty():
+        raise ValueError("Conflicting product prefix mappings found")
+
+
+    # Perform exact matching followed by prefix-based enrichment.
+    return (
+        orders_df
+        .join(product_lookup_df, "product_id", "left")
+        .withColumn("product_prefix", substring("product_id", 1, 6))
+        .join(prefix_lookup_df, "product_prefix", "left")
+        .withColumn(
+            "category",
+            coalesce("category", "fallback_category")
+        )
+        .withColumn(
+            "sub_category",
+            coalesce("sub_category", "fallback_sub_category")
+        )
+        .drop(
+            "product_prefix",
+            "fallback_category",
+            "fallback_sub_category"
+        )
+    )
