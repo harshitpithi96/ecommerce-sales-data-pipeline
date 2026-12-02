@@ -5,7 +5,8 @@ from src.transformations import (
     clean_customer_name,
     clean_phone_number,
     clean_postal_code,
-    transform_customers
+    transform_customers,
+    enrich_orders_with_products
 )
 
 from pyspark.sql import SparkSession
@@ -325,3 +326,85 @@ def test_customer_transformation(spark):
     assert row.phone == "7185624866"
     assert row.postal_code == "08701"
     assert row.customer_id == "C001"
+
+
+def test_exact_product_match(spark):
+    orders_df = spark.createDataFrame(
+        [
+            (1, "OFF-EN-10001539", 10.97)
+        ],
+        ["row_id", "product_id", "profit"]
+    )
+
+    products_df = spark.createDataFrame(
+        [
+            ("OFF-EN-10001539", "Office Supplies", "Envelopes")
+        ],
+        ["product_id", "category", "sub_category"]
+    )
+
+    result = enrich_orders_with_products(
+        orders_df, products_df
+    )
+
+    row = result.first()
+
+    assert row.category == "Office Supplies"
+    assert row.sub_category == "Envelopes"
+    assert result.count() == 1
+
+
+def test_product_prefix_fallback(spark):
+    orders_df = spark.createDataFrame(
+        [
+            (1, "OFF-EN-10001539", 10.97)
+        ],
+        ["row_id", "product_id", "profit"]
+    )
+
+    products_df = spark.createDataFrame(
+        [
+            ("OFF-EN-10001000", "Office Supplies", "Envelopes")
+        ],
+        ["product_id", "category", "sub_category"]
+    )
+
+    result = enrich_orders_with_products(
+        orders_df, products_df
+    )
+
+    row = result.first()
+
+    assert row.category == "Office Supplies"
+    assert row.sub_category == "Envelopes"
+    assert row.product_id == "OFF-EN-10001539"
+    assert result.count() == 1
+
+
+def test_duplicate_product_handling(spark):
+    orders_df = spark.createDataFrame(
+        [
+            (1, "OFF-EN-10001539", 10.97),
+            (2, "OFF-EN-10009999", 20.00)
+        ],
+        ["row_id", "product_id", "profit"]
+    )
+
+    products_df = spark.createDataFrame(
+        [
+            ("OFF-EN-10001539", "Office Supplies", "Envelopes"),
+            ("OFF-EN-10001539", "Office Supplies", "Envelopes"),
+            ("OFF-EN-10001000", "Office Supplies", "Envelopes")
+        ],
+        ["product_id", "category", "sub_category"]
+    )
+
+    result = enrich_orders_with_products(
+        orders_df, products_df
+    )
+
+    assert result.count() == orders_df.count()
+
+    assert result.where(
+        "category = 'Office Supplies' AND sub_category = 'Envelopes'"
+    ).count() == 2

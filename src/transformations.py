@@ -103,3 +103,10 @@ def transform_customers(df: DataFrame) -> DataFrame:
     df = clean_postal_code(df)
 
     return df
+
+
+def enrich_orders_with_products(
+    orders_df: DataFrame,
+    products_df: DataFrame
+) -> DataFrame:
+    return orders_df
